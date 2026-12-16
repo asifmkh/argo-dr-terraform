@@ -61,3 +61,59 @@ resource "kubernetes_secret_v1" "dr_spoke" {
   }
   depends_on = [module.dr]
 }
+
+# ---------- GitHub Actions deploy access to the DR cluster ----------
+# The role github-eks-deploy already exists (created outside Terraform, trusted
+# only by repo asifmkh/eks-capability-test on main). Here it gets:
+#   1. eks:DescribeCluster on the DR cluster (separate inline policy, so the
+#      existing "deploy" policy is untouched)
+#   2. an EKS access entry limited to one namespace (edit policy, not admin)
+data "aws_caller_identity" "dr" {
+  provider = aws.dr
+}
+
+locals {
+  github_deploy_role_arn = "arn:aws:iam::${data.aws_caller_identity.dr.account_id}:role/${var.github_deploy_role_name}"
+}
+
+resource "aws_iam_role_policy" "github_dr_describe" {
+  provider = aws.dr
+  name     = "describe-${var.dr_cluster_name}"
+  role     = var.github_deploy_role_name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "eks:DescribeCluster"
+      Resource = module.dr.cluster_arn
+    }]
+  })
+}
+
+resource "aws_eks_access_entry" "github_dr" {
+  provider      = aws.dr
+  cluster_name  = module.dr.cluster_name
+  principal_arn = local.github_deploy_role_arn
+  type          = "STANDARD"
+}
+
+resource "aws_eks_access_policy_association" "github_dr" {
+  provider      = aws.dr
+  cluster_name  = module.dr.cluster_name
+  principal_arn = local.github_deploy_role_arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy"
+  access_scope {
+    type       = "namespace"
+    namespaces = [var.deploy_namespace]
+  }
+  depends_on = [aws_eks_access_entry.github_dr]
+}
+
+# The role cannot create namespaces, so Terraform creates it.
+resource "kubernetes_namespace_v1" "deploy_dr" {
+  provider = kubernetes.dr
+  metadata {
+    name = var.deploy_namespace
+  }
+  depends_on = [module.dr]
+}

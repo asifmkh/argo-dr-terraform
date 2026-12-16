@@ -43,3 +43,15 @@ variable "tags" {
   type    = map(string)
   default = { project = "argo-dr-test" }
 }
+
+variable "github_deploy_role_name" {
+  description = "Existing IAM role assumed by GitHub Actions (OIDC) to deploy to the DR cluster"
+  type        = string
+  default     = "github-eks-deploy"
+}
+
+variable "deploy_namespace" {
+  description = "Namespace the GitHub role may deploy into on the DR cluster"
+  type        = string
+  default     = "blog-test"
+}
