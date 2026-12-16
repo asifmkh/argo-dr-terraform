@@ -15,7 +15,7 @@ variable "primary_cluster_name" {
 
 variable "dr_cluster_name" {
   type    = string
-  default = "argo-test-cluster-uswest2"
+  default = "argo-test-cluster-us-west1"
 }
 
 variable "kubernetes_version" {
