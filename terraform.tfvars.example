@@ -1,3 +1,4 @@
 idc_instance_arn      = "arn:aws:sso:::instance/ssoins-REPLACE_ME"
-idc_region            = "us-east-1"
+idc_region            = "us-west-2"
 argocd_admin_group_id = ""
+argocd_admin_user_id  = ""

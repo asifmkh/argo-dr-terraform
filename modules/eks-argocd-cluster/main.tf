@@ -220,8 +220,28 @@ resource "aws_eks_capability" "argocd" {
           }
         }
       }
+      dynamic "rbac_role_mapping" {
+        for_each = var.argocd_admin_user_id == "" ? [] : [1]
+        content {
+          role = "ADMIN"
+          identity {
+            id   = var.argocd_admin_user_id
+            type = "SSO_USER"
+          }
+        }
+      }
     }
   }
 
   depends_on = [aws_eks_access_policy_association.argocd]
+}
+
+# ---------- metrics-server (needed by the HorizontalPodAutoscaler) ----------
+# EKS Auto Mode does not install metrics-server. Without it the HPA cannot read
+# CPU usage and stays at its minimum replica count.
+resource "aws_eks_addon" "metrics_server" {
+  cluster_name                = aws_eks_cluster.this.name
+  addon_name                  = "metrics-server"
+  resolve_conflicts_on_create = "OVERWRITE"
+  resolve_conflicts_on_update = "OVERWRITE"
 }

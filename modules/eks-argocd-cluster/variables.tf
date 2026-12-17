@@ -7,3 +7,7 @@ variable "argocd_admin_group_id" {
   type    = string
   default = ""
 }
+variable "argocd_admin_user_id" {
+  type    = string
+  default = ""
+}

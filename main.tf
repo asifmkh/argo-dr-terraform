@@ -8,6 +8,7 @@ module "primary" {
   idc_instance_arn      = var.idc_instance_arn
   idc_region            = var.idc_region
   argocd_admin_group_id = var.argocd_admin_group_id
+  argocd_admin_user_id  = var.argocd_admin_user_id
 }
 
 module "dr" {
@@ -20,11 +21,11 @@ module "dr" {
   idc_instance_arn      = var.idc_instance_arn
   idc_region            = var.idc_region
   argocd_admin_group_id = var.argocd_admin_group_id
+  argocd_admin_user_id  = var.argocd_admin_user_id
 }
 
 # Register each cluster in the Argo CD hub that runs on it. Argo CD looks for
-# secrets labelled secret-type=cluster. ApplicationSets select targets on
-# active=true, so a cluster without that label is registered but never reconciled.
+# secrets labelled secret-type=cluster.
 resource "kubernetes_secret_v1" "primary_spoke" {
   provider = kubernetes.primary
   metadata {
@@ -32,7 +33,6 @@ resource "kubernetes_secret_v1" "primary_spoke" {
     namespace = module.primary.argocd_namespace
     labels = {
       "argocd.argoproj.io/secret-type" = "cluster"
-      "active"                         = "true"
     }
   }
   data = {
@@ -50,8 +50,6 @@ resource "kubernetes_secret_v1" "dr_spoke" {
     namespace = module.dr.argocd_namespace
     labels = {
       "argocd.argoproj.io/secret-type" = "cluster"
-      # No "active" label on purpose: nothing reconciles here until failover.
-      # Failover: kubectl label secret cluster-<dr name> -n argocd active=true
     }
   }
   data = {
@@ -60,6 +58,57 @@ resource "kubernetes_secret_v1" "dr_spoke" {
     project = "default"
   }
   depends_on = [module.dr]
+}
+
+# ---------- Argo CD Applications (reconcile from git) ----------
+# The repo is public, so no repository credentials are needed.
+# Primary: automated sync with prune and self-heal.
+# DR: no automated sync (sync disabled). Argo CD still shows drift, but changes
+# are applied only by a manual sync. Failover: sync the app from the UI/CLI, or
+# add a syncPolicy.automated block here and apply.
+# kubernetes_manifest needs the Application CRD, which exists only after the
+# capability is created, so apply the modules first (see README steps).
+resource "kubernetes_manifest" "primary_app" {
+  provider = kubernetes.primary
+  manifest = {
+    apiVersion = "argoproj.io/v1alpha1"
+    kind       = "Application"
+    metadata   = { name = "eks-demo", namespace = module.primary.argocd_namespace }
+    spec = {
+      project = "default"
+      source = {
+        repoURL        = var.git_repo_url
+        targetRevision = var.git_revision
+        path           = var.git_path
+      }
+      destination = { name = var.primary_cluster_name, namespace = "default" }
+      syncPolicy = {
+        automated   = { prune = true, selfHeal = true }
+        syncOptions = ["CreateNamespace=true"]
+      }
+    }
+  }
+  depends_on = [kubernetes_secret_v1.primary_spoke]
+}
+
+resource "kubernetes_manifest" "dr_app" {
+  provider = kubernetes.dr
+  manifest = {
+    apiVersion = "argoproj.io/v1alpha1"
+    kind       = "Application"
+    metadata   = { name = "eks-demo", namespace = module.dr.argocd_namespace }
+    spec = {
+      project = "default"
+      source = {
+        repoURL        = var.git_repo_url
+        targetRevision = var.git_revision
+        path           = var.git_path
+      }
+      destination = { name = var.dr_cluster_name, namespace = "default" }
+      syncPolicy  = { syncOptions = ["CreateNamespace=true"] }
+    }
+  }
+  depends_on = [kubernetes_secret_v1.dr_spoke]
 }
 
 # ---------- GitHub Actions deploy access to the DR cluster ----------

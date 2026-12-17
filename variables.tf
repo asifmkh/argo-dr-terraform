@@ -10,12 +10,12 @@ variable "dr_region" {
 
 variable "primary_cluster_name" {
   type    = string
-  default = "argo-test-cluster-useast2"
+  default = "eks-argo-demo-use2"
 }
 
 variable "dr_cluster_name" {
   type    = string
-  default = "argo-test-cluster-us-west1"
+  default = "eks-argo-demo-usw1"
 }
 
 variable "kubernetes_version" {
@@ -39,9 +39,32 @@ variable "argocd_admin_group_id" {
   default     = ""
 }
 
+variable "argocd_admin_user_id" {
+  description = "Identity Center user ID granted Argo CD ADMIN. Leave empty to skip."
+  type        = string
+  default     = ""
+}
+
+variable "git_repo_url" {
+  description = "Git repository Argo CD reconciles from"
+  type        = string
+  default     = "https://github.com/asifmkh/eks-demo.git"
+}
+
+variable "git_revision" {
+  type    = string
+  default = "main"
+}
+
+variable "git_path" {
+  description = "Path inside the repo holding the manifests"
+  type        = string
+  default     = "."
+}
+
 variable "tags" {
   type    = map(string)
-  default = { project = "argo-dr-test" }
+  default = { project = "eks-argo-demo" }
 }
 
 variable "github_deploy_role_name" {
